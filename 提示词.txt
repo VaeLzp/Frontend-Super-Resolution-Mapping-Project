@@ -1,0 +1,113 @@
+请为我开发一个基于 Vue 3 的超分辨率制图应用。要求如下：
+
+1. 功能需求：
+    - 可点击按钮或拖拽文件的方式添加新的图片，支持单张或多张同时处理
+    - 显示所有图片的原始分辨率及其他关键信息
+    - 删除某一张或多张图片
+    - 设置超分辨率的参数配置，使用双三次插值算法或AI图像生成模型进行图像的超分辨率
+    - 过滤显示处理状态（全部/已完成/未完成）
+2. UI/UX 设计要求：
+    - 全屏响应式设计，适配不同设备
+    - 拥有亮色模式和夜间模式
+    - 现代化、简洁的界面风格
+    - 丰富的色彩运用，但保持整体和谐
+    - 流畅的交互动画，提升用户体验
+    - 在按钮和需要的地方添加上图标
+    - 参考灵感：结合苹果官网的设计美学
+3.前端请求响应后端api
+3.1 健康检查
+测试命令（CMD）：
+curl http://localhost:3000/health
+返回结果：
+{
+  "success": true,
+  "message": "超分辨率后端服务运行中"
+}
+
+3.2 POST /server/api/algorithm — 双三次插值（成功）
+测试命令（PowerShell，推荐）：
+$body = @{
+  image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5oAAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJAD9W1n3ZVAAAAAElFTkSuQmCC"
+  scale = 2
+} | ConvertTo-Json
+Invoke-RestMethod -Uri "http://localhost:3000/server/api/algorithm" -Method POST -ContentType "application/json" -Body $body
+或用 Node 一行脚本（CMD / PowerShell 均可）：
+node --input-type=module -e "const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5oAAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJAD9W1n3ZVAAAAAElFTkSuQmCC'; const r=await fetch('http://localhost:3000/server/api/algorithm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image,scale:2})}); const j=await r.json(); if(j.data?.image) j.data.image=j.data.image.slice(0,80)+'...'; console.log(JSON.stringify(j,null,2));"
+返回结果（image 字段为完整 base64，此处省略）：
+{
+  "success": true,
+  "data": {
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAAD...（完整 base64 字符串）",
+    "mimeType": "image/png",
+    "width": 8,
+    "height": 8,
+    "originalWidth": 4,
+    "originalHeight": 4,
+    "scale": 2,
+    "method": "bicubic"
+  }
+}
+
+3.3 POST /server/api/algorithm — 缺省 scale（默认 2）
+测试命令：
+node --input-type=module -e "const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5oAAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJAD9W1n3ZVAAAAAElFTkSuQmCC'; const r=await fetch('http://localhost:3000/server/api/algorithm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image})}); console.log(JSON.stringify(await r.json(),(k,v)=>k==='image'&&typeof v==='string'?v.slice(0,80)+'...':v,null,2));"
+返回结果： 与上面成功样例相同，scale 为 2。
+
+3.4 POST /server/api/algorithm — 参数错误（无效 scale）
+测试命令：
+curl -X POST http://localhost:3000/server/api/algorithm -H "Content-Type: application/json" -d "{\"image\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5oAAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJAD9W1n3ZVAAAAAElFTkSuQmCC\",\"scale\":9}"
+返回结果（HTTP 400）：
+{
+  "success": false,
+  "message": "scale 必须是 1 到 4 之间的数字"
+}
+
+3.5 POST /server/api/algorithm — 缺少 image
+测试命令：
+curl -X POST http://localhost:3000/server/api/algorithm -H "Content-Type: application/json" -d "{\"scale\":2}"
+返回结果（HTTP 400）：
+{
+  "success": false,
+  "message": "请求体缺少有效的 image 字段"
+}
+
+3.6 POST /server/api/AI — 未配置 Token（当前环境）
+测试命令：
+node --input-type=module -e "const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5oAAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJAD9W1n3ZVAAAAAElFTkSuQmCC'; const r=await fetch('http://localhost:3000/server/api/AI',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image,scale:2})}); console.log('HTTP',r.status); console.log(JSON.stringify(await r.json(),null,2));"
+返回结果（HTTP 500，你当前 .env 未配置 Token 时）：
+{
+  "success": false,
+  "message": "未配置 REPLICATE_API_TOKEN，请在 .env 中设置后重试"
+}
+
+3.7 POST /server/api/AI — 配置 Token 后的成功返回
+先在 .env 中添加：
+REPLICATE_API_TOKEN=你的_Replicate_Token
+然后执行与上面相同的 POST 命令。
+返回结果（HTTP 200，需联网，耗时约 10–60 秒）：
+{
+  "success": true,
+  "data": {
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAAD...（完整 base64 字符串）",
+    "mimeType": "image/png",
+    "width": 8,
+    "height": 8,
+    "originalWidth": 4,
+    "originalHeight": 4,
+    "scale": 2,
+    "method": "ai",
+    "model": "nightmareai/real-esrgan"
+  }
+}
+
+快速对照表
+接口	方法	是否需要 Token	典型 HTTP 状态
+/health  GET  否  200
+/server/api/algorithm  POST  否  200 / 400 / 500
+/server/api/AI  POST  是（REPLICATE_API_TOKEN）  200 / 400 / 500
+说明： /algorithm 可离线测试；/AI 需配置 Replicate Token 且能访问外网。返回的 image 字段是完整 data URL，可直接在前端用 <img src="..."> 展示。
+
+要求：
+1. 直接以当前目录作为项目根目，直接修改即可
+2. 如果需要执行命令，请暂停创建文件，让我先执行命令
+3. 请你根据我的需要，一步一步思考，给我开发这个项目。特别是UI部分 一定要足够美观和现代化
